@@ -10,7 +10,8 @@
     "cors": "^2.8.5",
     "express-rate-limit": "^7.1.5",
     "geoip-lite": "^1.4.7",
-    "ws": "^8.16.0"
+    "ws": "^8.16.0",
+    "vpn-crypto": "file:../encryption"
   },
   "devDependencies": {
     "jest": "^29.7.0",

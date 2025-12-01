@@ -1,0 +1,24 @@
+{
+  "name": "vpn-crypto",
+  "version": "1.0.0",
+  "description": "High-performance C++ cryptography module for VPN system",
+  "main": "index.js",
+  "scripts": {
+    "install": "node-gyp rebuild",
+    "build": "node-gyp configure && node-gyp build",
+    "clean": "node-gyp clean"
+  },
+  "gypfile": true,
+  "dependencies": {
+    "node-addon-api": "^7.0.0",
+    "node-gyp": "^10.0.1"
+  },
+  "keywords": [
+    "vpn",
+    "cryptography",
+    "encryption",
+    "wireguard",
+    "aes",
+    "chacha20"
+  ]
+}
