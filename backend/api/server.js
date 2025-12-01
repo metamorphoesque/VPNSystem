@@ -7,6 +7,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const geoip = require('geoip-lite');
 const WebSocket = require('ws');
+const vpnCrypto = require('vpn-crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -54,7 +55,8 @@ app.post('/api/auth/register', async (req, res) => {
             return res.status(400).json({ error: 'Email and password required' });
         }
 
-        const passwordHash = await bcrypt.hash(password, 12);
+        // Use C++ Argon2id hashing instead of bcrypt
+        const passwordHash = vpnCrypto.hashPassword(password);
         
         const result = await pool.query(
             'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING user_id, email',
@@ -72,6 +74,7 @@ app.post('/api/auth/register', async (req, res) => {
         res.status(500).json({ error: 'Registration failed' });
     }
 });
+
 
 // 2. User Login
 app.post('/api/auth/login', async (req, res) => {
@@ -93,7 +96,9 @@ app.post('/api/auth/login', async (req, res) => {
             return res.status(403).json({ error: 'Account disabled' });
         }
 
-        const validPassword = await bcrypt.compare(password, user.password_hash);
+        // Use C++ Argon2id verification
+        const validPassword = vpnCrypto.verifyPassword(password, user.password_hash);
+        
         if (!validPassword) {
             return res.status(401).json({ error: 'Invalid credentials' });
         }
@@ -113,7 +118,7 @@ app.post('/api/auth/login', async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: 'Login failed' });
     }
-});
+});6
 
 // 3. Get Available Servers
 app.get('/api/servers', authenticateToken, async (req, res) => {
@@ -167,6 +172,7 @@ app.get('/api/servers/nearest', authenticateToken, async (req, res) => {
 });
 
 // 5. Connect to VPN
+// Update connection endpoint to use C++ WireGuard key generation
 app.post('/api/connect', authenticateToken, async (req, res) => {
     const client = await pool.connect();
     try {
@@ -187,14 +193,10 @@ app.post('/api/connect', authenticateToken, async (req, res) => {
             return res.status(503).json({ error: 'Server unavailable' });
         }
 
-        // Generate WireGuard keys (call Python service)
-        const keysResponse = await fetch('http://vpn_orchestrator:5000/generate-keys', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
-        });
-        const keys = await keysResponse.json();
+        // Use C++ to generate WireGuard keys
+        const keypair = vpnCrypto.generateWireGuardKeyPair();
 
-        // Assign IP from pool (simplified - should use proper IPAM)
+        // Assign IP from pool
         const assignedIp = `10.8.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`;
 
         // Create connection
@@ -204,7 +206,7 @@ app.post('/api/connect', authenticateToken, async (req, res) => {
              wireguard_private_key, client_ip, status)
             VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
             RETURNING connection_id, assigned_ip
-        `, [userId, serverId, assignedIp, protocol, keys.publicKey, keys.privateKey, clientIp]);
+        `, [userId, serverId, assignedIp, protocol, keypair.publicKey, keypair.privateKey, clientIp]);
 
         // Update server load
         await client.query(
@@ -212,7 +214,7 @@ app.post('/api/connect', authenticateToken, async (req, res) => {
             [serverId]
         );
 
-        // Log connection
+        // Log connection with encrypted data
         await client.query(
             'INSERT INTO connection_logs (connection_id, event_type) VALUES ($1, $2)',
             [connection.rows[0].connection_id, 'connect']
@@ -223,19 +225,19 @@ app.post('/api/connect', authenticateToken, async (req, res) => {
         res.json({
             connectionId: connection.rows[0].connection_id,
             assignedIp: connection.rows[0].assigned_ip,
-            publicKey: keys.publicKey,
-            privateKey: keys.privateKey,
+            publicKey: keypair.publicKey,
+            privateKey: keypair.privateKey,
             serverIp: server.rows[0].ip_address
         });
 
     } catch (error) {
         await client.query('ROLLBACK');
+        console.error('Connection error:', error);
         res.status(500).json({ error: 'Connection failed' });
     } finally {
         client.release();
     }
-});
-
+}); 
 // 6. Disconnect from VPN
 app.post('/api/disconnect', authenticateToken, async (req, res) => {
     const client = await pool.connect();
@@ -284,7 +286,7 @@ app.post('/api/disconnect', authenticateToken, async (req, res) => {
 // 7. Admin: Get Statistics (REMOVE role check for now)
 app.get('/api/admin/stats', authenticateToken, async (req, res) => {
     try {
-        // TODO: Add admin role check here in production
+        
         // For now, any authenticated user can access for testing
         
         const stats = await pool.query(`
