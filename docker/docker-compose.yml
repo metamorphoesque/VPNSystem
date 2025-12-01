@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: vpn_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vpn_system
+      POSTGRES_USER: vpn_admin
+      POSTGRES_PASSWORD: SecurePass123!
+    volumes:
+      - ../database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ../database/sample-data.sql:/docker-entrypoint-initdb.d/sample-data.sql
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - vpn_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vpn_admin -d vpn_system"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: node:18-alpine
+    container_name: vpn_api
+    working_dir: /app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: vpn_admin
+      DB_PASSWORD: SecurePass123!
+      DB_NAME: vpn_system
+      JWT_SECRET: your_super_secret_jwt_key_change_this_in_production
+    volumes:
+      - ../backend/api:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    command: sh -c "npm install && node server.js"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - vpn_network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  vpn_network:
+    driver: bridge

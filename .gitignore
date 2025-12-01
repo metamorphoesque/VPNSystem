@@ -1,0 +1,38 @@
+# -------- Node --------
+node_modules/
+npm-debug.log
+yarn-debug.log
+yarn-error.log
+
+# -------- Python --------
+venv/
+*.pyc
+__pycache__/
+
+# -------- Environment --------
+.env
+.env.*
+*.pem
+*.key
+
+# -------- C++ Build --------
+build/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.node
+
+# -------- Docker --------
+docker_postgres_data/
+
+# -------- OS / Editor Files --------
+.DS_Store
+.vscode/
+.idea/
+Thumbs.db
+
+# -------- Frontend Build --------
+frontend/build/
+dist/
